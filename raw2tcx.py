@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 # Copyright (c) 2012, Braiden Kindt.
 # All rights reserved.
@@ -40,13 +40,13 @@ import antd.cfg as cfg
 cfg.init_loggers(logging.DEBUG, out=sys.stderr)
 
 if len(sys.argv) != 2:
-	print "usage: %s <file>" % sys.argv[0]
+	print("usage: %s <file>" % sys.argv[0])
 	sys.exit(1)
 
-with open(sys.argv[1]) as file:
+with open(sys.argv[1], "rb") as file:
 	host = garmin.MockHost(file.read())
 	host.device_id = 0
 	device = garmin.Device(host)
 	runs = device.get_runs()
 	doc = tcx.create_document(device, garmin.extract_runs(device, runs))
-	print etree.tostring(doc, pretty_print=True, xml_declaration=True, encoding="UTF-8")
+	sys.stdout.buffer.write(etree.tostring(doc, pretty_print=True, xml_declaration=True, encoding="UTF-8"))

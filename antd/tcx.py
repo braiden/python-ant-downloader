@@ -144,7 +144,7 @@ def create_lap(lap, sport_type):
         *elements)
 
 def create_creator(device):
-    major = device.device_id.software_version / 100
+    major = device.device_id.software_version // 100
     minor = device.device_id.software_version % 100
     return E.Creator({"{http://www.w3.org/2001/XMLSchema-instance}type": "Device_t"},
                      E.Name("".join(device.device_id.description)),
@@ -173,7 +173,7 @@ def export_tcx(device_sn, raw_file_name, output_dir):
     """
     Given a garmin raw packet dump, tcx to specified output directory.
     """
-    with open(raw_file_name) as file:
+    with open(raw_file_name, "rb") as file:
         result = []
         host = garmin.MockHost(file.read())
         host.device_id = device_sn
@@ -184,7 +184,7 @@ def export_tcx(device_sn, raw_file_name, output_dir):
             tcx_name = time.strftime("%Y%m%d-%H%M%S.tcx", run.time.gmtime)
             tcx_full_path = os.path.sep.join([output_dir, tcx_name])
             _log.info("tcx: writing %s -> %s.", os.path.basename(raw_file_name), tcx_full_path)
-            with open(tcx_full_path, "w") as file:
+            with open(tcx_full_path, "wb") as file:
                 doc = create_document(device, [run])
                 file.write(etree.tostring(doc, pretty_print=True, xml_declaration=True, encoding="UTF-8"))
             result.append(tcx_full_path)

@@ -207,7 +207,7 @@ def chunk(l, n):
     A generator returning n-sized lists
     of l's elements.
     """
-    for i in xrange(0, len(l), n):
+    for i in range(0, len(l), n):
         yield l[i:i+n]
 
 def get_proto_cls(protocol_array, values):
@@ -219,6 +219,21 @@ def get_proto_cls(protocol_array, values):
     for val in values:
         if val.__name__ in protocol_array:
             return val
+
+def get_best_proto_cls(protocol_array, values):
+    """
+    Like get_proto_cls, but prefer the most-derived
+    matching protocol. L001 extends L000, so a device
+    reporting both must use L001 (which adds PID_LAP,
+    PID_TRK_HDR, etc.); returning L000 first breaks
+    run/lap/track download.
+    """
+    best = None
+    for val in values:
+        if val.__name__ in protocol_array:
+            if best is None or issubclass(val, best):
+                best = val
+    return best
 
 def data_types_by_protocol(protocol_array):
     """
@@ -261,7 +276,7 @@ def extract_wpts(protocols, get_trks_pkts, index):
         if pkt.pid == protocols.link_proto.PID_TRK_HDR:
             break
         elif pkt.pid == protocols.link_proto.PID_TRK_DATA:
-            yield data
+            yield pkt.data
         elif pkt.pid == protocols.link_proto.PID_TRK_DATA_ARRAY:
             for wpt in pkt.data.wpts: yield wpt
 
@@ -356,7 +371,7 @@ class Device(object):
         # whihc exists in this devices capabiltities.
         # This section needs to be updated whenever a new protocol 
         # needs to be supported.
-        self.link_proto = self._find_core_protocol("link", (L000, L001))
+        self.link_proto = self._find_core_protocol("link", (L001, L000))
         self.cmd_proto = self._find_core_protocol("command", (A010,))
         self.trk_proto = self._find_app_protocol("get_trks", (A301, A302))
         self.lap_proto = self._find_app_protocol("get_laps", (A906,))
@@ -367,7 +382,7 @@ class Device(object):
         Return the first procotol in candidates
         which is supported by this device.
         """
-        proto = get_proto_cls(self.protocol_array, candidates)
+        proto = get_best_proto_cls(self.protocol_array, candidates)
         if proto:
             _log.debug("Using %s protocol %s.", name, proto.__name__)
         else:
@@ -385,8 +400,12 @@ class Device(object):
         This allows raw data dump to succeed, but trx generation to fail.
         """
         cls = get_proto_cls(self.protocol_array, candidates)
-        data_types = self.data_types_by_protocol.get(cls.__name__, [])
-        data_type_cls = [globals().get(nm, DataType) for nm in data_types]
+        if not cls:
+            data_types = []
+            data_type_cls = []
+        else:
+            data_types = self.data_types_by_protocol.get(cls.__name__, [])
+            data_type_cls = [globals().get(nm, DataType) for nm in data_types]
         if not cls:
             _log.warning("Download may FAIL. Protocol unimplemented. %s:%s", function_name, candidates)
         else:
@@ -443,15 +462,15 @@ class MockHost(object):
 
     def read(self):
         try:
-            return self.reader.next()
+            return next(self.reader)
         except StopIteration:
-            return ""
+            return b""
 
     def _read(self, data):
         while data:
             (length,) = struct.unpack("<H", data[2:4])
             if length: pkt = data[0:length + 4]
-            else: pkt = ""
+            else: pkt = b""
             data = data[length + 4:]
             yield pkt
 
@@ -466,10 +485,8 @@ class Protocol(object):
     def __init__(self, protocols):
         self.link_proto = protocols.link_proto
         self.cmd_proto = protocols.cmd_proto
-        self.data_type_by_pid = dict(
-            protocols.link_proto.data_type_by_pid.items() +
-            protocols.cmd_proto.data_type_by_pid.items()
-        )
+        self.data_type_by_pid = {**protocols.link_proto.data_type_by_pid,
+                                 **protocols.cmd_proto.data_type_by_pid}
 
     def execute(self):
         """
@@ -700,7 +717,7 @@ class DataType(object):
             return "%s%s" % (self.__class__.__name__, parsed_args)
         else:
             return "%s%s, unparsed=%s" % (self.__class__.__name__, parsed_args,
-                                          abbrev(self.unparsed.encode("hex"), 32))
+                                          abbrev(self.unparsed.hex(), 32))
         
     def __repr__(self):
         return self.__str__()
@@ -752,7 +769,7 @@ class ProductDataType(DataType):
     def __init__(self, data):
         super(ProductDataType, self).__init__(data)
         self._unpack("<Hh", ["product_id", "software_version"])
-        self.description = [str for str in self.unparsed.split("\x00") if str]
+        self.description = [s.decode("utf-8", "replace") for s in self.unparsed.split(b"\x00") if s]
         self.str_args.append("description")
 
 
@@ -760,7 +777,7 @@ class ExtProductDataType(DataType):
     
     def __init__(self, data):
         super(ExtProductDataType, self).__init__(data)
-        self.description = [str for str in data.split("\x00") if str]
+        self.description = [s.decode("utf-8", "replace") for s in data.split(b"\x00") if s]
         self.str_args.append("description")
 
 
@@ -768,7 +785,7 @@ class ProtocolArrayType(DataType):
     
     def __init__(self, data):
         super(ProtocolArrayType, self).__init__(data)
-        self.protocol_array = ["%s%03d" % (proto, ord(msb) << 8 | ord(lsb)) for proto, lsb, msb in chunk(data, 3)]
+        self.protocol_array = ["%s%03d" % (chr(proto), (msb << 8) | lsb) for proto, lsb, msb in chunk(data, 3)]
         self.str_args.append("protocol_array")
 
 
@@ -786,7 +803,7 @@ class WorkoutStepType(DataType):
             "target_type",
             "target_value",
         ])
-        self.custom_name = self.custom_name[:self.custom_name.index("\x00")]
+        self.custom_name = self.custom_name.split(b"\x00")[0].decode("utf-8", "replace")
 
 
 class D1008(DataType):
@@ -798,10 +815,10 @@ class D1008(DataType):
         super(D1008, self).__init__(data)
         self._unpack("<I", ["num_valid_steps"])
         self.steps = [None] * self.num_valid_steps
-        for step_num in xrange(0, self.num_valid_steps):
+        for step_num in range(0, self.num_valid_steps):
             self.steps[step_num] = self._parse(WorkoutStepType)
         self._unpack("<16sb", ["name", "sport_type"])
-        self.name = self.name[:self.name.index("\x00")]
+        self.name = self.name.split(b"\x00")[0].decode("utf-8", "replace")
 
 
 class D1009(DataType):
@@ -887,7 +904,7 @@ class D304(DataType):
     way point
     """
     
-    INVALID_FLOAT = struct.unpack("<f", "\x51\x59\x04\x69")[0]
+    INVALID_FLOAT = struct.unpack("<f", b"\x51\x59\x04\x69")[0]
 
     def __init__(self, data):
         super(D304, self).__init__(data)
@@ -917,7 +934,7 @@ class D1018(DataType):
         self._unpack("<I", ["num_valid_wpt"])
         self.wpts = [None] * self.num_valid_wpt
         self.str_args.append("wpts")
-        for n in xrange(0, self.num_valid_wpt):
+        for n in range(0, self.num_valid_wpt):
             self.wpts[n] = self._parse(D304)
             # word alignment
             self.unparsed = self.unparsed[1:]

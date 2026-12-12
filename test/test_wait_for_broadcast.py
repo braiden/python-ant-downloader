@@ -27,7 +27,7 @@ try:
     channel.set_rf_freq(50)
     channel.set_search_waveform(0x0053)
     channel.open()
-    print channel.recv_broadcast(timeout=0).encode("hex")
+    print(channel.recv_broadcast(timeout=0).hex())
 finally:
     try: session.close()
     except: _LOG.warning("Caught exception while resetting system.", exc_info=True)

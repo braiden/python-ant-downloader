@@ -33,14 +33,17 @@ import logging
 
 _log = logging.getLogger("antd.notif")
 
-import pynotify
+try:
+    import pynotify
+except ImportError:
+    pynotify = None
 
 class NotifPlugin(plugin.Plugin):
     _enabled = True
 
     def __init__(self):
         self._enabled = True
-        if not pynotify.init("python-ant-downloader"):
+        if pynotify is None or not pynotify.init("python-ant-downloader"):
             _log.error("Couldn't enabled pynotify, disabling")
             self._enabled = False
 

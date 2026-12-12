@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 # Copyright (c) 2012, Braiden Kindt.
 # All rights reserved.
@@ -40,16 +40,16 @@ import antd.cfg as cfg
 cfg.init_loggers(logging.DEBUG, out=sys.stderr)
 
 if len(sys.argv) != 2:
-	print "usage: %s <file>" % sys.argv[0]
+	print("usage: %s <file>" % sys.argv[0])
 	sys.exit(1)
 
-with open(sys.argv[1]) as file:
+with open(sys.argv[1], "rb") as file:
 	host = garmin.MockHost(file.read())
 	#device = garmin.Device(host)
 	for idx, pkt in enumerate(host.reader):
 		if pkt:
 			pid, length, data = garmin.unpack(pkt)
-			data = "\n".join([(d if not idx else (" " * 23) + d) for idx, d in enumerate(garmin.chunk(data.encode("hex"), 32))])
-			print "%04d pid=%04x len=%04x %s" % (idx, pid, length, data)
+			data = "\n".join([(d if not idx else (" " * 23) + d) for idx, d in enumerate(garmin.chunk(data.hex(), 32))])
+			print("%04d pid=%04x len=%04x %s" % (idx, pid, length, data))
 		else:
-			print "%04d EOF" % idx
+			print("%04d EOF" % idx)

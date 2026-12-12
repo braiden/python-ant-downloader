@@ -1,0 +1,29 @@
+Python Ant Downloader — Python 3 port fork
+==========================================
+
+Original work
+-------------
+Copyright (c) 2012, Braiden Kindt. All rights reserved.
+Upstream: https://github.com/braiden/python-ant-downloader
+
+`antd/notif.py` copyright (c) 2012, Ivan Kelly <ivan@ivankelly.net>.
+
+This software is distributed under the BSD 2-Clause License; see the
+LICENSE file in this repository. Original copyright notices in the
+source files are retained unchanged, as required by that license.
+
+Python 3 port provenance
+------------------------
+The Python 2 to Python 3 conversion in this fork was produced with the
+assistance of an AI coding assistant (Microsoft Copilot, Muse Ember
+model) at the request of the fork owner. The fork owner is not the
+original author and did not write the port by hand. The conversion is
+mechanical (syntax, configparser, bytes/str handling) plus three small
+bug fixes documented in README.md under "Python 3 port notes".
+
+The port was verified by the fork owner on real hardware: Forerunner 410
+with ANTUSB2 (0fcf:1008) on Python 3.14 / Ubuntu 26.04 — full history
+download (112 runs) and TCX export confirmed working.
+
+Please credit Braiden Kindt for the original implementation. Report
+Python 3 port issues to this fork, not upstream.

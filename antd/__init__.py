@@ -32,11 +32,20 @@ import os
 
 import antd.ant as ant
 import antd.antfs as antfs
-import antd.hw as hw
 import antd.garmin as garmin
-import antd.tcx as tcx
 import antd.cfg as cfg
-import antd.connect as connect
+try:
+    import antd.hw as hw
+except ImportError:
+    hw = None
+try:
+    import antd.tcx as tcx
+except ImportError:
+    tcx = None
+try:
+    import antd.connect as connect
+except ImportError:
+    connect = None
 
 Host = antfs.Host
 Beacon = antfs.Beacon
