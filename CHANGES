@@ -1,3 +1,10 @@
+ - Python 3 port fork (2026-12-12)
+    - Port Python 2 code to Python 3 (AI-assisted conversion; see NOTICE
+      and README "Python 3 port notes"). Original work by Braiden Kindt
+      (2012, BSD-2-Clause); notif.py by Ivan Kelly.
+    - Fix L001-over-L000 protocol selection, extract_wpts stale-variable
+      bug, and _find_app_protocol None crash (present in Python 2 original)
+    - Harden create_hardware() serial fallback; fix init_loggers stream
  - master
     - Add Creator section in tcx. by Carlroth, issue #22
     - cleanup setup.py, shouldn't fail when downloaded from PyPi (once released)

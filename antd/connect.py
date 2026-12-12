@@ -30,7 +30,10 @@
 import logging
 import os
 import sys
-import requests
+try:
+    import requests
+except ImportError:
+    requests = None
 import json
 import glob
 import time
@@ -88,7 +91,7 @@ class GarminConnect(plugin.Plugin):
         return response.text if hasattr(response, "text") else response.content
     
     def data_available(self, device_sn, format, files):
-        if format not in ("tcx"): return files
+        if format not in ("tcx",): return files
         result = []
         try:
             for file in files:
@@ -221,7 +224,7 @@ class GarminConnect(plugin.Plugin):
     
     def upload(self, format, file_name):
         #TODO: Restore streaming for upload
-        with open(file_name) as file:
+        with open(file_name, "rb") as file:
             files = {'file': file}
             _log.info("Uploading %s to Garmin Connect.", file_name)
             r = self.rsession.post("https://connect.garmin.com/proxy/upload-service-1.1/json/upload/.%s" % format, files=files)
@@ -242,7 +245,7 @@ class StravaConnect(plugin.Plugin):
         pass
 
     def data_available(self, device_sn, format, files):
-        if format not in ("tcx"): return files
+        if format not in ("tcx",): return files
         result = []
         try:
             for file in files:
@@ -290,7 +293,7 @@ class GUpload(plugin.Plugin):
     password = None
 
     def data_available(self, device_sn, format, files):
-        if format not in ("tcx"): return files
+        if format not in ("tcx",): return files
 
         # gupload exits with an error code !=0 if it fails. This in turn makes subprocess.check_output
         # raise an exception, and we return that no files were processed

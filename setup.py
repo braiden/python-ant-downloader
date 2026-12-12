@@ -1,6 +1,5 @@
-#!/usr/bin/env python
-
-from distutils.core import setup
+#!/usr/bin/env python3
+from setuptools import setup
 
 setup(
     name = "python_ant_downloader",
@@ -17,8 +16,6 @@ setup(
         'console_scripts': ['ant-downloader = antd.main:downloader']
     },
     install_requires = [
-        "distribute",
-        "argparse",
         "lxml",
         "pyserial",
         "pyusb>=1.0.0a2",

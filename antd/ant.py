@@ -34,6 +34,7 @@ import errno
 import time
 import struct
 import collections
+import functools
 
 _log = logging.getLogger("antd.ant")
 _trace = logging.getLogger("antd.trace")
@@ -117,17 +118,21 @@ def msg_to_string(msg):
     Retruns a string representation of
     the provided array (for debug output)
     """
-    return array.array("B", msg).tostring().encode("hex")
+    return bytes(msg).hex()
 
 def is_timeout(ioerror):
     """
     True if ioerror can be categorized as a timeout.
     """
+    err = getattr(ioerror, "errno", None)
+    if err is not None:
+        return (err == errno.ETIMEDOUT #libusb10
+                or "timed out" in str(ioerror).lower()) #libusb01
     try:
         # all IOerrors returned by pyusb contain
         # msg, errno, and should be unpackable.
         err, msg = ioerror
-    except ValueError:
+    except (ValueError, TypeError):
         # but, sometimes we can't unpack. I don't
         # know what is raising theses IOErrors
         # just assume its a timeout, so operation
@@ -142,7 +147,7 @@ def generate_checksum(msg):
     Generate a checksum of the given msg.
     xor of all bytes.
     """
-    return reduce(lambda x, y: x ^ y, msg)
+    return functools.reduce(lambda x, y: x ^ y, msg, 0)
 
 def validate_checksum(msg):
     """
@@ -169,11 +174,13 @@ def data_tostring(data):
     arugment to required string.
     """
     if isinstance(data, list):
-        return array.array("B", data).tostring()
+        return array.array("B", data).tobytes()
     elif isinstance(data, array.array):
-        return data.tostring()
+        return data.tobytes()
+    elif isinstance(data, str):
+        return data.encode("latin-1")
     else:
-        return data
+        return bytes(data)
 
 # retry policies define the strategy used to
 # determin if a command should be retried based
@@ -381,7 +388,7 @@ class ReadData(RequestMessage):
         super(ReadData, self).__init__(channel_id, ChannelStatus.ID)
         self.data_type = data_type
     
-    def is_retryable(self):
+    def is_retryable(self, err=None):
         return False
 
     def is_reply(self, cmd):
@@ -487,7 +494,7 @@ class Core(object):
             _log.warning("Attempt to unpack unkown message (0x%02x). %s", msg_id, msg_to_string(msg))
             return UnimplementedCommand(msg_id, msg)
         else:
-            return command_class.unpack_args(array.array("B", msg[3:-1]).tostring())
+            return command_class.unpack_args(bytes(msg[3:-1]))
 
     def send(self, command, timeout=100):
         """
@@ -517,7 +524,7 @@ class Core(object):
         """
         A generator which return commands
         parsed from input stream of ant device.
-        StopIteration raised when input stream empty.
+        Returns when input stream empty (timeout).
         """
         while True:
             try:
@@ -528,7 +535,7 @@ class Core(object):
                     if cmd: yield cmd
             except IOError as err:
                 # iteration terminates on timeout
-                if is_timeout(err): raise StopIteration()
+                if is_timeout(err): return
                 else: raise
 
 
@@ -923,7 +930,7 @@ class Network(object):
         self._session = session
         self.network_number = network_number
 
-    def set_key(self, network_key="\x00" * 8):
+    def set_key(self, network_key=b"\x00" * 8):
         self._session._send(SetNetworkKey(self.network_number, network_key))
 
 

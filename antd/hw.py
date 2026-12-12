@@ -52,8 +52,8 @@ class UsbHardware(object):
                 self.dev = dev
                 self.ep = ep
                 break
-            except IOError as (err, msg):
-                if err == errno.EBUSY or "Device or resource busy" in msg: #libusb10 or libusb01
+            except OSError as err:
+                if err.errno == errno.EBUSY or "Device or resource busy" in str(err): #libusb10 or libusb01
                     _log.info("Found device with vid(0x%04x) pid(0x%04x), but interface already claimed.", id_vendor, id_product)
                 else:
                     raise
@@ -85,7 +85,7 @@ class SerialHardware(object):
 
     def write(self, data, timeout):
         arr = array.array("B", data)
-        self.dev.write(arr.tostring())
+        self.dev.write(arr.tobytes())
 
     def read(self, timeout):
         # attempt to read the start of packet

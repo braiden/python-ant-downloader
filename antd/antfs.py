@@ -35,7 +35,7 @@ import time
 import os
 import socket
 import binascii
-import ConfigParser
+import configparser
 
 import antd.ant as ant
 
@@ -54,7 +54,7 @@ class Beacon(object):
 
     @classmethod
     def unpack(cls, msg):
-        if msg and ord(msg[0]) == Beacon.DATA_PAGE_ID:
+        if msg and msg[0] == Beacon.DATA_PAGE_ID:
             result = cls()
             result.data_page_id, result.status_1, result.status_2, result.auth_type, result.descriptor = cls.__struct.unpack(msg[:8])
             result.period = 0x07 & result.status_1
@@ -79,7 +79,7 @@ class Command(object):
     @classmethod
     def unpack(cls, msg):
         beacon = Beacon.unpack(msg) 
-        if beacon and beacon.data and ord(beacon.data[0]) == Command.DATA_PAGE_ID:
+        if beacon and beacon.data and beacon.data[0] == Command.DATA_PAGE_ID:
             result = cls()
             result.beacon = beacon
             result.data_page_id, result.command_id = cls.__struct.unpack(beacon.data[:8])
@@ -133,13 +133,14 @@ class Auth(Command):
 
     __struct = struct.Struct("<BBBBI")
 
-    def __init__(self, op_id=None, auth_string="", host_id=ANTFS_HOST_ID):
+    def __init__(self, op_id=None, auth_string=b"", host_id=ANTFS_HOST_ID):
         self.op_id = op_id
         self.auth_string = auth_string
         self.host_id = host_id
 
     def pack(self):
-        return self.__struct.pack(self.DATA_PAGE_ID, self.COMMAND_ID, self.op_id, len(self.auth_string), self.host_id) + self.auth_string
+        auth_string = self.auth_string.encode("latin-1") if isinstance(self.auth_string, str) else (self.auth_string or b"")
+        return self.__struct.pack(self.DATA_PAGE_ID, self.COMMAND_ID, self.op_id, len(auth_string), self.host_id) + auth_string
     
     @classmethod
     def unpack(cls, msg):
@@ -156,11 +157,11 @@ class GarminSendDirect(Command):
 
     __struct = struct.Struct("<BBHHH")
 
-    def __init__(self, data="", fd=0xFFFF, offset=0x0000):
+    def __init__(self, data=b"", fd=0xFFFF, offset=0x0000):
         self.fd = fd
         self.offset = offset
-        self.data = data
-        self.blocks = (len(data) - 1) // 8
+        self.data = data.encode("latin-1") if isinstance(data, str) else data
+        self.blocks = (len(self.data) - 1) // 8
 
     def pack(self):
         return self.__struct.pack(self.DATA_PAGE_ID, self.COMMAND_ID, self.fd, self.offset, self.blocks) + self.data
@@ -180,20 +181,20 @@ class KnownDeviceDb(object):
         self.file = file
         self.key_by_device_id = dict()
         self.device_id_by_ant_device_number = dict()
-        self.cfg = ConfigParser.SafeConfigParser()
+        self.cfg = configparser.ConfigParser(inline_comment_prefixes=(";", "#"))
         if file: self.cfg.read([file])
         for section in self.cfg.sections():
             device_id = int(section, 0)
             try: self.key_by_device_id[device_id] = binascii.unhexlify(self.cfg.get(section, "key"))
-            except ConfigParser.NoOptionError: pass
+            except configparser.NoOptionError: pass
             try: self.device_id_by_ant_device_number[int(self.cfg.get(section, "device_number"), 0)] = device_id
-            except ConfigParser.NoOptionError: pass
+            except configparser.NoOptionError: pass
 
     def get_key(self, device_id):
         return self.key_by_device_id.get(device_id, None)
 
     def add_key(self, device_id, key):
-        self.add_to_cfg(device_id, "key", key.encode("hex"))
+        self.add_to_cfg(device_id, "key", key.hex() if isinstance(key, (bytes, bytearray)) else key)
 
     def get_device_id(self, ant_device_number):
         return self.device_id_by_ant_device_number.get(ant_device_number, None)
@@ -204,7 +205,7 @@ class KnownDeviceDb(object):
     def delete_device(self, device_id):
         section = "0x%08x" % device_id 
         try: self.cfg.remove_section(section)
-        except ConfigParser.NoSectionError: pass
+        except configparser.NoSectionError: pass
         else:
             if self.file:
                 with open(self.file, "w") as file:
@@ -213,7 +214,7 @@ class KnownDeviceDb(object):
     def add_to_cfg(self, device_id, key, value):
         section = "0x%08x" % device_id 
         try: self.cfg.add_section(section)
-        except ConfigParser.DuplicateSectionError: pass
+        except configparser.DuplicateSectionError: pass
         self.cfg.set(section, key, value)
         if self.file:
             with open(self.file, "w") as file:
@@ -222,7 +223,7 @@ class KnownDeviceDb(object):
 
 class Host(object):
 
-    search_network_key = "\xa8\xa4\x23\xb9\xf5\x5e\x63\xc1"
+    search_network_key = b"\xa8\xa4\x23\xb9\xf5\x5e\x63\xc1"
     search_freq = 50
     search_period = 0x1000
     search_timeout = 255
@@ -388,7 +389,7 @@ class Host(object):
                 auth_reply = Auth.unpack(self.channel.read(timeout))
                 if auth_reply: break
             if auth_reply.response_type == Auth.RESPONSE_ACCEPT:
-                _log.debug("Device paired. key=%s", auth_reply.auth_string.encode("hex"))
+                _log.debug("Device paired. key=%s", auth_reply.auth_string.hex())
                 self.known_client_keys.add_key(client_id, auth_reply.auth_string)
                 device_number = self.channel.get_id().device_number
                 self.known_client_keys.add_device_id(device_number, client_id)
@@ -432,7 +433,7 @@ class Host(object):
 
     def _configure_antfs_period(self, period):
         period_hz = 2 ** (period - 1)
-        channel_period = 0x8000 / period_hz
+        channel_period = 0x8000 // period_hz
         self.channel.set_period(channel_period)
         
 

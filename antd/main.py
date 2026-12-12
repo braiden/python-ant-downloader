@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 
 # Copyright (c) 2012, Braiden Kindt.
 # All rights reserved.
@@ -54,7 +54,7 @@ def downloader():
     # load configuration
     cfg = args.config[0] if args.config else None
     if not antd.cfg.read(cfg):
-        print "unable to read config file." 
+        print("unable to read config file.") 
         parser.print_usage()
         sys.exit(1)
     
@@ -91,7 +91,7 @@ def downloader():
                     raw_name = time.strftime("%Y%m%d-%H%M%S.raw")
                     raw_full_path = antd.cfg.get_path("antd", "raw_output_dir", raw_name, 
                                                       {"device_id": hex(host.device_id)})
-                    with open(raw_full_path, "w") as file:
+                    with open(raw_full_path, "wb") as file:
                         _log.info("Saving raw data to %s.", file.name)
                         # create a garmin device, and initialize its
                         # ant initialize its capabilities.

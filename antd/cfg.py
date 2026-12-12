@@ -27,16 +27,15 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 
-import ConfigParser
+import configparser
 import os
 import binascii
 import logging
 import sys
-import pkg_resources
 import logging
 
 _log = logging.getLogger("antd.cfg")
-_cfg = ConfigParser.SafeConfigParser()
+_cfg = configparser.ConfigParser(inline_comment_prefixes=(";", "#"))
 
 CONFIG_FILE_VERSION = 2
 DEFAULT_CONFIG_LOCATION = os.path.expanduser("~/.antd/antd.cfg")
@@ -44,8 +43,9 @@ DEFAULT_CONFIG_LOCATION = os.path.expanduser("~/.antd/antd.cfg")
 def write_default_config(target):
     dirname = os.path.dirname(target)
     if not os.path.exists(dirname): os.makedirs(dirname)
-    with open(target, "w") as file:
-        file.write(pkg_resources.resource_string(__name__, "antd.cfg"))
+    template = os.path.join(os.path.dirname(os.path.abspath(__file__)), "antd.cfg")
+    with open(template, "rb") as src, open(target, "wb") as file:
+        file.write(src.read())
     
 def read(file=None):
     if file is None:
@@ -60,7 +60,7 @@ def read(file=None):
         init_loggers()
         # check for version mismatch
         try: version = _cfg.getint("antd", "version")
-        except (ConfigParser.NoOptionError, ConfigParser.NoSectionError): version = -1
+        except (configparser.NoOptionError, configparser.NoSectionError): version = -1
         if version != CONFIG_FILE_VERSION:
             new_file = DEFAULT_CONFIG_LOCATION + ".%d" % CONFIG_FILE_VERSION
             write_default_config(new_file)
@@ -69,28 +69,30 @@ def read(file=None):
             _log.warning("Set [antd] version=%d in your current config file to disable this warning.", CONFIG_FILE_VERSION)
     return read
 
-def init_loggers(force_level=None, out=sys.stdin):
+def init_loggers(force_level=None, out=sys.stderr):
     level = force_level if force_level is not None else logging.ERROR
     logging.basicConfig(
             level=level,
-            out=out,
+            stream=out,
             format="[%(threadName)s]\t%(asctime)s\t%(levelname)s\t%(message)s")
     try:
         for logger, log_level in _cfg.items("antd.logging"):
             level = force_level if force_level is not None else logging.getLevelName(log_level)
             logging.getLogger(logger).setLevel(level) 
-    except ConfigParser.NoSectionError:
+    except configparser.NoSectionError:
         pass
 
 def create_hardware():
     import antd.hw as hw
+    id_vendor = int(_cfg.get("antd.hw", "id_vendor"), 0)
+    id_product = int(_cfg.get("antd.hw", "id_product"), 0)
+    bulk_endpoint = int(_cfg.get("antd.hw", "bulk_endpoint"), 0)
     try:
-        id_vendor = int(_cfg.get("antd.hw", "id_vendor"), 0)
-        id_product = int(_cfg.get("antd.hw", "id_product"), 0)
-        bulk_endpoint = int(_cfg.get("antd.hw", "bulk_endpoint"), 0)
         return hw.UsbHardware(id_vendor, id_product, bulk_endpoint)
-    except hw.NoUsbHardwareFound:
-        _log.warning("Failed to find Garmin nRF24AP2 (newer) USB Stick.", exc_info=True)
+    except Exception:
+        _log.warning("Failed to find Garmin nRF24AP2 (newer) USB Stick via libusb "
+                     "(device may be claimed by usb_serial_simple, or permissions denied). "
+                     "Falling back to serial.", exc_info=True)
         _log.warning("Looking for nRF24AP1 (older) Serial USB Stick.")
         tty = _cfg.get("antd.hw", "serial_device")
         return hw.SerialHardware(tty, 115200)
@@ -134,7 +136,7 @@ def create_garmin_connect_plugin():
             client.password = _cfg.get("antd.connect", "password")
             client.cache = os.path.expanduser(_cfg.get("antd.connect", "cache")) 
             return client 
-    except ConfigParser.NoSectionError: pass
+    except configparser.NoSectionError: pass
 
 def create_gupload_plugin():
     try:
@@ -145,7 +147,7 @@ def create_gupload_plugin():
             client.password = _cfg.get("antd.gupload", "password")
             client.cache = os.path.expanduser(_cfg.get("antd.gupload", "cache")) 
             return client 
-    except ConfigParser.NoSectionError: pass
+    except configparser.NoSectionError: pass
 
 def create_strava_plugin():
     try:
@@ -157,7 +159,7 @@ def create_strava_plugin():
             client.smtp_username = _cfg.get("antd.strava", "smtp_username")
             client.smtp_password = _cfg.get("antd.strava", "smtp_password")
             return client
-    except ConfigParser.NoSectionError: pass
+    except configparser.NoSectionError: pass
 
 def create_tcx_plugin():
     if _cfg.getboolean("antd.tcx", "enabled"):
@@ -166,7 +168,7 @@ def create_tcx_plugin():
         tcx.tcx_output_dir = os.path.expanduser(_cfg.get("antd.tcx", "tcx_output_dir"))
         try:
             tcx.cache = os.path.expanduser(_cfg.get("antd.tcx", "cache")) 
-        except ConfigParser.NoOptionError: pass
+        except configparser.NoOptionError: pass
         return tcx
 
 def create_notification_plugin():
@@ -175,7 +177,7 @@ def create_notification_plugin():
             import antd.notif as notif
             notif = notif.NotifPlugin()
             return notif
-    except ConfigParser.NoSectionError: pass
+    except configparser.NoSectionError: pass
 
 def get_path(section, key, file="", tokens={}):
     path = os.path.expanduser(_cfg.get(section, key))
@@ -186,7 +188,7 @@ def get_path(section, key, file="", tokens={}):
 def get_delete_from_device():
     try:
         return _cfg.getboolean("antd", "delete_from_device")
-    except ConfigParser.NoOptionError:
+    except configparser.NoOptionError:
         return False
 
 def get_retry():
