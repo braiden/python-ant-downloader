@@ -574,6 +574,15 @@ class Session(object):
             self.thread = threading.Thread(target=self.loop)
             self.thread.daemon = True
             self.thread.start()
+            # Termux/Android: give the reader thread time to enter its
+            # blocking USB read before reset+capabilities, otherwise the
+            # capabilities reply can be consumed before running_cmd is set.
+            # Also drain any stale startup message from a previous session.
+            time.sleep(0.5)
+            try:
+                self.core.hardware.read(300)
+            except Exception:
+                pass
             self.reset_system()
 
     def close(self):
@@ -611,7 +620,15 @@ class Session(object):
         """
         Return the capabilities of this device. 9.5.7.4
         """
-        return self._send(RequestMessage(0, Capabilities.ID))
+        # Termux/Android USB can occasionally drop the first reply after
+        # reset; retry the request a few times before giving up.
+        for attempt in range(5):
+            try:
+                return self._send(RequestMessage(0, Capabilities.ID), timeout=2, retry=0)
+            except AntTimeoutError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.3)
 
     def get_ant_version(self):
         """

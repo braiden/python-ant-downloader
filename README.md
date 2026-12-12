@@ -36,6 +36,10 @@ The software can be run as either a daemon or on-demand. In deamon mode it autom
 > are almost certainly broken against current APIs — upload TCX files
 > manually (e.g. Strava web UI) instead. Please report port bugs to this
 > fork; please credit Braiden Kindt for the original implementation.
+>
+> **Android / Termux:** the downloader also runs on a phone (verified on
+> Samsung Galaxy S23 Ultra, Termux 0.119.0-beta.3, ANTUSB2 `0fcf:1008` via
+> USB-C OTG). See "Android (Termux)" below.
 
 ## Getting Help
 
@@ -146,6 +150,51 @@ fallback (`/dev/ttyUSB0`) which works with the driver bound.
 
 See antd.cfg from configuration options including where files are saved, and Garmin Connect login details. The file will be created in ~/.antd the first time you run the program.
 
+## Android (Termux)
+
+Verified on Samsung Galaxy S23 Ultra (Termux 0.119.0-beta.3 from F-Droid,
+Python 3.14) with the ANTUSB2 dongle (`0fcf:1008`) on a USB-C OTG adapter.
+The phone's built-in radio is not used — Android does not expose a raw
+ANT-FS channel, so the dongle is required, exactly as on desktop.
+
+One-time setup, from a checkout of this repo in Termux:
+
+    bash contrib/termux-setup.sh
+
+This installs `git`/`python-lxml` (Termux packages) and `pyusb`/`pyserial`
+(pip), creates `~/.antd`, and installs `~/fr410-download`. The serial
+fallback (`/dev/ttyUSB0`) is unavailable on Android; the libusb path is
+used via Termux's patched libusb and the `TERMUX_USB_FD` file descriptor
+handed over by `termux-usb`. No root is required.
+
+Download (must be run on the phone in Termux — the Android USB permission
+dialog cannot be answered over SSH):
+
+    ~/fr410-download            # new activities only
+    ~/fr410-download --force    # re-download all history
+
+Wake the FR410 first and accept pairing on the watch if prompted. Keep
+the phone awake/plugged in during a download and set Termux battery
+optimisation to Unrestricted. A pairing key created on another machine
+can be reused by copying `~/.antd/known_devices.cfg` before first run.
+
+### TCX files and storage on Android
+
+Downloads write TCX to `~/.antd/0xe59d7851/tcx/` inside Termux's private
+storage (`/data/data/com.termux/files/home/...`), which other apps and
+the file picker cannot see. After a one-time `termux-setup-storage`
+(tap Allow on the phone), shared storage is linked at `~/storage/shared`
+(`/storage/emulated/0`). Copy files across to make them visible:
+
+    mkdir -p ~/storage/shared/fr410
+    cp ~/.antd/0xe59d7851/tcx/*.tcx ~/storage/shared/fr410/
+
+They then appear in Files under `Internal storage/fr410`. To upload:
+open strava.com in the phone browser (the Strava app cannot import
+files), go to Upload, and pick the TCX files from `fr410`. Alternatively
+`scp` them to a computer over SSH (`ssh -p 8022 <user>@<phone-ip>`) and
+upload from the desktop browser.
+
 ## Python 3 port notes
 
 Changes from the original Python 2 code (upstream unmaintained since 2021):
@@ -164,3 +213,9 @@ Changes from the original Python 2 code (upstream unmaintained since 2021):
   prefer the most-derived link protocol (`L001` over `L000`) when a device
   reports both; `extract_wpts` yielded the track header instead of the
   trackpoint data for `PID_TRK_DATA` packets.
+* Termux/Android robustness: `Session._start()` lets the reader thread
+  settle and drains any stale startup message before reset, and
+  `get_capabilities()` retries on timeout. Android USB via
+  `TERMUX_USB_FD` occasionally drops the first capabilities reply after
+  reset; without this, session init fails intermittently. Harmless on
+  desktop. See `contrib/termux-setup.sh` / `contrib/termux-download.sh`.
